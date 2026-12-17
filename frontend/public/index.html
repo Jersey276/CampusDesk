@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusDesk — Assistant documentation</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 44rem;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    line-height: 1.5;
+  }
+  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+  .avis { font-size: .85rem; opacity: .75; margin-top: 0; }
+  textarea {
+    width: 100%;
+    min-height: 5rem;
+    font: inherit;
+    padding: .5rem;
+    box-sizing: border-box;
+  }
+  .ligne { display: flex; gap: .75rem; align-items: center; margin: .75rem 0; }
+  button { font: inherit; padding: .45rem 1.1rem; cursor: pointer; }
+  button[disabled] { cursor: progress; opacity: .6; }
+  #etat { font-size: .9rem; }
+  #etat.erreur { color: #b3261e; }
+  #reponse {
+    white-space: pre-wrap;
+    border: 1px solid currentColor;
+    border-radius: .3rem;
+    padding: .75rem;
+    min-height: 3rem;
+    margin-top: .5rem;
+  }
+  #alerte {
+    color: #b3261e;
+    font-size: .85rem;
+    margin: .5rem 0 0;
+  }
+  #sources {
+    list-style: none;
+    padding: 0;
+    margin: .5rem 0;
+  }
+  #sources li {
+    display: flex;
+    gap: .6rem;
+    align-items: baseline;
+    padding: .3rem 0;
+    border-bottom: 1px solid rgba(128,128,128,.25);
+  }
+  #sources .id { font-weight: 600; min-width: 7rem; }
+  #sources .score { font-variant-numeric: tabular-nums; opacity: .7; font-size: .85rem; }
+  #sources .titre { opacity: .85; font-size: .9rem; }
+  #meta { font-size: .8rem; opacity: .75; margin-top: .5rem; }
+  fieldset { border: 1px solid; border-radius: .3rem; padding: .4rem .75rem; }
+  legend { font-size: .85rem; }
+</style>
+</head>
+<body>
+  <h1>CampusDesk — Assistant documentation</h1>
+  <p class="avis">Réponse générée par IA, vérifiez les sources</p>
+
+  <form id="formulaire">
+    <label for="question">Votre question</label>
+    <textarea id="question" name="question" maxlength="1000"
+              placeholder="Mon lien de réinitialisation ne fonctionne plus, que faire ?"></textarea>
+
+    <fieldset>
+      <legend>Prompt</legend>
+      <label><input type="radio" name="prompt" value="A"> A — simple</label>
+      <label><input type="radio" name="prompt" value="B" checked> B — sources et refus d'inventer</label>
+    </fieldset>
+
+    <div class="ligne">
+      <button id="envoyer" type="submit">Poser la question</button>
+      <span id="etat" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+
+  <h2 style="font-size:1rem">Réponse</h2>
+  <div id="reponse"></div>
+  <p id="alerte"></p>
+
+  <h2 style="font-size:1rem">Passages retrouvés</h2>
+  <ul id="sources"></ul>
+  <p id="meta"></p>
+
+<script>
+const formulaire = document.getElementById("formulaire");
+const champ = document.getElementById("question");
+const bouton = document.getElementById("envoyer");
+const etat = document.getElementById("etat");
+const zoneReponse = document.getElementById("reponse");
+const meta = document.getElementById("meta");
+const zoneAlerte = document.getElementById("alerte");
+const listeSources = document.getElementById("sources");
+
+const DELAI_MS = 30000;
+// Le backend Go tourne sur un autre port : on vise son adresse complete.
+const API = "http://localhost:3000/api/question";
+
+function afficherEtat(texte, estErreur) {
+  etat.textContent = texte;
+  etat.classList.toggle("erreur", Boolean(estErreur));
+}
+
+formulaire.addEventListener("submit", async (evenement) => {
+  evenement.preventDefault();
+
+  const question = champ.value.trim();
+  const prompt = formulaire.elements.prompt.value;
+
+  zoneReponse.textContent = "";
+  meta.textContent = "";
+  zoneAlerte.textContent = "";
+  listeSources.replaceChildren();
+
+  if (question.length === 0) {
+    afficherEtat("Saisissez une question avant d'envoyer.", true);
+    return;
+  }
+
+  // Pendant l'attente : bouton desactive et message de chargement.
+  bouton.disabled = true;
+  afficherEtat("Recherche en cours…", false);
+
+  // Abandon au-dela de 30 secondes, cote navigateur aussi.
+  const controleur = new AbortController();
+  const minuterie = setTimeout(() => controleur.abort(), DELAI_MS);
+
+  try {
+    const reponseHttp = await fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, prompt }),
+      signal: controleur.signal,
+    });
+
+    const donnees = await reponseHttp.json();
+
+    if (!reponseHttp.ok) {
+      afficherEtat((donnees.erreur || "Une erreur est survenue.") + " Vous pouvez réessayer.", true);
+      return;
+    }
+
+    // textContent : le HTML eventuellement genere n'est jamais execute.
+    zoneReponse.textContent = donnees.reponse ?? "";
+    // Les passages retrouves et leurs scores, construits sans innerHTML.
+    for (const passage of donnees.passages ?? []) {
+      const ligne = document.createElement("li");
+
+      const id = document.createElement("span");
+      id.className = "id";
+      id.textContent = passage.id;
+
+      const score = document.createElement("span");
+      score.className = "score";
+      score.textContent = passage.score.toFixed(3);
+
+      const titre = document.createElement("span");
+      titre.className = "titre";
+      titre.textContent = passage.titre;
+
+      ligne.append(id, score, titre);
+      listeSources.append(ligne);
+    }
+
+    // Le serveur signale un identifiant cite mais non transmis au modele.
+    if (donnees.alerte) {
+      zoneAlerte.textContent = "⚠ " + donnees.alerte;
+    }
+
+    meta.textContent =
+      "Prompt " + donnees.prompt +
+      " · " + donnees.dureeMs + " ms" +
+      " · tokens : " + donnees.tokens;
+    afficherEtat("Terminé.", false);
+  } catch (erreur) {
+    if (erreur.name === "AbortError") {
+      afficherEtat("Pas de réponse après 30 secondes. Vous pouvez réessayer.", true);
+    } else {
+      afficherEtat("Connexion impossible. Vous pouvez réessayer.", true);
+    }
+  } finally {
+    clearTimeout(minuterie);
+    bouton.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "campusdesk",
+  "version": "1.0.0",
+  "description": "Assistant documentation CampusDesk (jour 2)",
+  "main": "index.js",
+  "scripts": {
+    "front": "node frontend/server.mjs",
+    "back": "cd backend && go run .",
+    "index": "cd backend && go run ./cmd/indexer"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "openai": "^7.74.1"
+  }
+}
