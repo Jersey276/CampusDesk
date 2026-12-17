@@ -21,7 +21,7 @@
     "id": "TICKETS-01",
     "titre": "Rechercher un ticket",
     "version": 1,
-    "texte": "La liste affiche 50 tickets par page. La recherche porte sur le titre ou l'identifiant du ticket."
+    "texte": "La liste affiche 20 tickets par page. La recherche porte sur le titre ou l'identifiant du ticket."
   },
   {
     "id": "PRIORITE-01",

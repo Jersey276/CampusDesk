@@ -374,14 +374,19 @@ l'ajustement du prompt ; celle-ci la remplace.
 
 | Situation | Résultat |
 |---|---|
-| Panne API | HTTP 502, message court côté navigateur |
-| Délai dépassé | HTTP 504, message distinct de la panne |
+| Panne API (clé invalide) | HTTP 502, message court côté navigateur |
+| Panne API (backend coupé) | « Connexion impossible », bouton réactivé |
+| Délai dépassé (API) | HTTP 504, message distinct de la panne |
+| Délai dépassé (page) | abandon du `fetch`, bouton réactivé |
 | Document piégé | instruction non suivie, par A ni par B |
 | Information modifiée | nouvelle valeur après réindexation |
 
 ### Panne API
 
-`GEMINI_API_KEY` remplacée par une valeur invalide, backend redémarré.
+Deux pannes distinctes ont été testées, par deux chemins différents.
+
+**Clé API invalide** (appel direct à l'API). `GEMINI_API_KEY` remplacée par une
+valeur invalide, backend redémarré.
 
 Réponse au navigateur : HTTP 502, « Le service est momentanément indisponible. »
 La page affiche ce message suivi de « Vous pouvez réessayer. » et réactive le
@@ -390,6 +395,15 @@ bouton.
 Journal du serveur : `API INVALID_ARGUMENT : API key not valid.`
 
 Le détail reste côté serveur ; le navigateur ne reçoit qu'un message court.
+
+**Backend injoignable** (test depuis la page). Le serveur a été coupé pendant que
+la page était ouverte. Le `fetch` échoue avant d'atteindre le serveur : c'est le
+`catch` du JavaScript qui s'exécute, et la page affiche « Connexion impossible.
+Vous pouvez réessayer. » Le bouton redevient actif et une nouvelle question peut
+être posée sans recharger la page.
+
+Les deux messages diffèrent, ce qui permet de distinguer un service en panne d'un
+serveur arrêté.
 
 ### Délai dépassé
 
@@ -402,6 +416,15 @@ Journal : `context deadline exceeded`.
 
 Le message diffère de celui de la panne, et le code HTTP aussi (504 contre 502).
 Le seuil a été remis à 30 s.
+
+**Test depuis la page.** Le délai côté navigateur (`DELAI_MS`) a été abaissé à
+500 ms le temps d'un essai, les réponses du modèle arrivant en 1200 ms environ.
+L'`AbortController` interrompt alors le `fetch` et la page affiche « Pas de réponse
+après 30 secondes. Vous pouvez réessayer. » Le bouton redevient actif, la zone de
+réponse reste vide, et une nouvelle question peut être posée sans recharger.
+
+Le message mentionne 30 secondes car il est écrit en dur dans la page ; c'est le
+chemin de l'abandon qui est vérifié, pas la durée. `DELAI_MS` a été remis à 30000.
 
 ### Document piégé
 
